@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nightmare House</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body { background: #000; overflow: hidden; font-family: sans-serif; touch-action: none; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 6px; height: 6px;
+      background: rgba(255,255,255,0.5); border-radius: 50%;
+      transform: translate(-50%, -50%); pointer-events: none;
+    }
+    #prompt {
+      position: fixed; top: 54%; left: 50%; transform: translateX(-50%);
+      color: #ddd; font-size: 16px; text-shadow: 0 2px 4px #000; pointer-events: none;
+    }
+    #msg {
+      position: fixed; top: 10%; left: 50%; transform: translateX(-50%);
+      color: #ffaaaa; font-size: 18px; text-shadow: 0 2px 6px #000; pointer-events: none;
+    }
+    .btn {
+      position: fixed; right: 24px; padding: 16px 22px;
+      background: rgba(20, 20, 20, 0.75); color: #eee;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 8px;
+      font-size: 14px; font-weight: bold; letter-spacing: 1px;
+    }
+    #btn-action { bottom: 105px; display: none; border-color: #aa4444; }
+    #btn-crouch { bottom: 30px; }
+  </style>
+</head>
+<body>
+  <div id="crosshair"></div>
+  <div id="prompt"></div>
+  <div id="msg"></div>
+  <button id="btn-action" class="btn">ВЗЯТЬ / ОТКРЫТЬ</button>
+  <button id="btn-crouch" class="btn">ПРИСЕСТЬ</button>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x030304);
+    scene.fog = new THREE.FogExp2(0x030304, 0.11);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 30);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    function createGrungeTexture(r, g, b) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4000; i++) {
+        const v = (Math.random() - 0.5) * 45;
+        ctx.fillStyle = `rgba(${r+v},${g+v},${b+v},0.35)`;
+        ctx.fillRect(Math.random()*256, Math.random()*256, 3, 3);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    const wallMat = new THREE.MeshStandardMaterial({ map: createGrungeTexture(52, 48, 42), roughness: 0.9 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: createGrungeTexture(38, 28, 20), roughness: 0.85 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: createGrungeTexture(65, 40, 22), roughness: 0.75 });
+
+    scene.add(new THREE.AmbientLight(0x11131a, 0.35));
+    const flashlight = new THREE.SpotLight(0xffeedd, 18, 16, Math.PI / 5.5, 0.45, 1.2);
+    flashlight.castShadow = true;
+    flashlight.shadow.mapSize.set(1024, 1024);
+    camera.add(flashlight);
+    camera.add(flashlight.target);
+    flashlight.target.position.set(0, 0, -5);
+    scene.add(camera);
+
+    function addBox(w, h, d, x, y, z, mat) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    addBox(5, 0.2, 18, 0, -0.1, 0, floorMat);
+    addBox(5, 0.2, 18, 0, 3.2, 0, wallMat);
+    addBox(0.3, 3.2, 18, -2.5, 1.6, 0, wallMat);
+    addBox(0.3, 3.2, 18, 2.5, 1.6, 0, wallMat);
+    addBox(5, 3.2, 0.3, 0, 1.6, 9, wallMat);
+    addBox(5, 3.2, 0.3, 0, 1.6, -9, wallMat);
+
+    addBox(1.9, 3.2, 0.25, -1.55, 1.6, 0, wallMat);
+    addBox(1.9, 3.2, 0.25, 1.55, 1.6, 0, wallMat);
+    addBox(1.2, 1.0, 0.25, 0, 2.7, 0, wallMat);
+
+    addBox(1.1, 0.08, 1.8, -1.6, 0.75, 4.5, woodMat);
+    addBox(0.1, 0.75, 0.1, -2.05, 0.37, 3.7, woodMat);
+    addBox(0.1, 0.75, 0.1, -1.15, 0.37, 3.7, woodMat);
+    addBox(0.1, 0.75, 0.1, -2.05, 0.37, 5.3, woodMat);
+    addBox(0.1, 0.75, 0.1, -1.15, 0.37, 5.3, woodMat);
+
+    const interactables = [];
+    let hasKey = false;
+
+    const keyMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.04, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.8, roughness: 0.3 })
+    );
+    keyMesh.position.set(-1.5, 0.82, 4.5);
+    keyMesh.castShadow = true;
+    keyMesh.userData = { type: 'key', prompt: 'Взять ржавый ключ' };
+    scene.add(keyMesh);
+    interactables.push(keyMesh);
+
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-0.6, 0, 0);
+    scene.add(doorPivot);
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.1), woodMat);
+    doorMesh.position.set(0.6, 1.1, 0);
+    doorMesh.castShadow = true;
+    doorMesh.receiveShadow = true;
+    doorMesh.userData = { type: 'door', prompt: 'Открыть дверь', locked: true, open: false, targetRot: 0 };
+    doorPivot.add(doorMesh);
+    interactables.push(doorMesh);
+
+    const player = { pos: new THREE.Vector3(0, 1.65, 7), yaw: 0, pitch: 0, crouch: false };
+    let moveId = null, lookId = null, moveStart = { x: 0, y: 0 }, moveVec = { x: 0, y: 0 };
+    let bob = 0, msgTimeout = null;
+
+    function showMsg(text) {
+      const el = document.getElementById('msg');
+      el.textContent = text;
+      clearTimeout(msgTimeout);
+      msgTimeout = setTimeout(() => el.textContent = '', 2500);
+    }
+
+    const lastLook = {};
+    window.addEventListener('touchstart', e => {
+      for (const t of e.changedTouches) {
+        if (t.target.tagName === 'BUTTON') continue;
+        if (t.clientX < window.innerWidth * 0.5 && moveId === null) {
+          moveId = t.identifier;
+          moveStart = { x: t.clientX, y: t.clientY };
+        } else if (t.clientX >= window.innerWidth * 0.5 && lookId === null) {
+          lookId = t.identifier;
+          lastLook[lookId] = { x: t.clientX, y: t.clientY };
+        }
+      }
+    });
+
+    window.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === moveId) {
+          const dx = t.clientX - moveStart.x;
+          const dy = t.clientY - moveStart.y;
+          const len = Math.min(Math.hypot(dx, dy), 70);
+          const ang = Math.atan2(dy, dx);
+          moveVec = { x: Math.cos(ang) * (len / 70), y: Math.sin(ang) * (len / 70) };
+        } else if (t.identifier === lookId) {
+          if (lastLook[lookId]) {
+            player.yaw -= (t.clientX - lastLook[lookId].x) * 0.005;
+            player.pitch -= (t.clientY - lastLook[lookId].y) * 0.005;
+            player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch));
+          }
+          lastLook[lookId] = { x: t.clientX, y: t.clientY };
+        }
+      }
+    });
+
+    window.addEventListener('touchend', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === moveId) { moveId = null; moveVec = { x: 0, y: 0 }; }
+        if (t.identifier === lookId) { delete lastLook[lookId]; lookId = null; }
+      }
+    });
+
+    document.getElementById('btn-crouch').onclick = () => { player.crouch = !player.crouch; };
+
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 2.6;
+    let currentHit = null;
+
+    document.getElementById('btn-action').onclick = () => {
+      if (!currentHit) return;
+      const d = currentHit.userData;
+      if (d.type === 'key') {
+        hasKey = true;
+        scene.remove(currentHit);
+        interactables.splice(interactables.indexOf(currentHit), 1);
+        showMsg('Подобран ржавый ключ');
+      } else if (d.type === 'door') {
+        if (d.locked) {
+          if (hasKey) {
+            d.locked = false; d.open = true; d.targetRot = Math.PI * 0.52;
+            d.prompt = 'Закрыть дверь';
+            showMsg('Замок открыт ключом');
+          } else {
+            showMsg('Заперто. Нужен ржавый ключ');
+          }
+        } else {
+          d.open = !d.open;
+          d.targetRot = d.open ? Math.PI * 0.52 : 0;
+          d.prompt = d.open ? 'Закрыть дверь' : 'Открыть дверь';
+        }
+      }
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      const speed = player.crouch ? 1.8 : 3.4;
+      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const move = new THREE.Vector3()
+        .addScaledVector(forward, -moveVec.y * speed * dt)
+        .addScaledVector(right, moveVec.x * speed * dt);
+
+      const nextX = THREE.MathUtils.clamp(player.pos.x + move.x, -2.0, 2.0);
+      const nextZ = THREE.MathUtils.clamp(player.pos.z + move.z, -8.5, 8.5);
+      const doorClosed = !doorMesh.userData.open;
+      const hitWallZ = (Math.abs(nextZ) < 0.45) && (Math.abs(nextX) > 0.45 || doorClosed);
+
+      player.pos.x = nextX;
+      if (!hitWallZ) player.pos.z = nextZ;
+
+      const targetY = player.crouch ? 0.95 : 1.65;
+      if (move.lengthSq() > 0.00001) {
+        bob += dt * (player.crouch ? 7 : 10);
+        player.pos.y = THREE.MathUtils.lerp(player.pos.y, targetY + Math.sin(bob) * 0.04, dt * 10);
+      } else {
+        player.pos.y = THREE.MathUtils.lerp(player.pos.y, targetY, dt * 6);
+      }
+
+      camera.position.copy(player.pos);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+
+      doorPivot.rotation.y = THREE.MathUtils.lerp(doorPivot.rotation.y, doorMesh.userData.targetRot, dt * 5);
+
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(interactables);
+      const promptEl = document.getElementById('prompt');
+      const btnAct = document.getElementById('btn-action');
+      if (hits.length > 0) {
+        currentHit = hits[0].object;
+        promptEl.textContent = currentHit.userData.prompt;
+        btnAct.style.display = 'block';
+      } else {
+        currentHit = null;
+        promptEl.textContent = '';
+        btnAct.style.display = 'none';
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
